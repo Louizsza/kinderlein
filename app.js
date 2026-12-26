@@ -93,9 +93,19 @@ function kalender() {
 const leer = (k, titel, text) => `<div class="leer">${bild(k, 72)}<h2>${titel}</h2><p class="mut">${text}</p></div>`;
 const INHALT = {
   kalender,
-  todos: () => leer('todos', 'Noch keine To-dos', 'Hier verteilt ihr bald Aufgaben mit Frist und Reminder.'),
-  geschenke: () => leer('geschenke', 'Noch keine Geschenkkarten', 'Hier sammelt ihr bald Ideen. Jede Karte sehen nur die Personen, die du auswählst.'),
-  jahre: () => `<div class="karte"><h2>${JAHR}</h2><p class="mut">Aktuelle Planung: 18. bis 31. Dezember</p></div><p class="mut">Frühere Jahre erscheinen hier, sobald ihr eine zweite Saison plant.</p>`
+  todos: todoListe,
+  geschenke: geschenkListe,
+  jahre: jahreListe
+};
+const PLUS = { kalender: ['neu', 'Neuer Termin'], todos: ['neuTodo', 'Neues To-do'], geschenke: ['neuKarte', 'Neue Geschenkkarte'] };
+// Unterseiten: Titel und Inhalt. null heißt, der Eintrag ist nicht mehr da.
+const SEITEN = {
+  neu: () => ['Neuer Termin', neuSeite],
+  termin: (s) => { const t = termine.find((x) => x.id === s.id); return t && [terminName(t), () => terminSeite(t)]; },
+  todo: (s) => (!s.id || todos.some((t) => t.id === s.id)) && [s.id ? 'To-do bearbeiten' : 'Neues To-do', todoSeite],
+  karteNeu: () => ['Neue Geschenkkarte', karteNeuSeite],
+  karte: (s) => { const k = karten.find((x) => x.id === s.id); return k && ['Für ' + k.fuer, () => karteSeite(k)]; },
+  archiv: (s) => [String(s.jahr), () => archivSeite(s.jahr)]
 };
 
 // ---------- Installieren ----------
@@ -105,7 +115,7 @@ const android = () => /Android/.test(navigator.userAgent);
 function installText() {
   if (installiert() || !(iphone() || android())) return '';
   if (iphone()) return '<p>Öffne diese Seite in Safari, tippe auf „Teilen“ und dann auf „Zum Home-Bildschirm“.</p>';
-  return installFrage ? '<button class="neben" data-a="installieren">Auf den Startbildschirm legen</button>' : '<p>Öffne diese Seite in Chrome, tippe auf das Menü mit den drei Punkten und dann auf „Zum Startbildschirm hinzufügen“.</p>';
+  return installFrage ? '<button class="neben" data-a="installieren">Auf den Startbildschirm legen</button>' : '<p>Öffne diese Seite in Chrome, tippe auf das Menü mit den drei Punkten und dann auf „Installieren und Verknüpfung erstellen“ oder „Zum Startbildschirm hinzufügen“. Wähle „Installieren“.</p>';
 }
 function installHinweis() {
   const t = installText();
@@ -133,26 +143,28 @@ const gruppeKarte = () => !db ? `<div class="karte"><h2>Noch nicht verbunden</h2
 let codeSichtbar = false;
 const profilSeite = () => `<form data-f="umbenennen">${nameFeld(meinName())}${hinweis()}<button class="neben">Namen speichern</button></form>
   <div class="gruppe"><h2>Dein Design</h2>${Object.entries(DESIGNS).map(([k, [n, t, a, b]]) => `<button class="design" data-a="design:${k}" aria-pressed="${ich.design === k}"><i style="background:${a};--p:${b}"></i><span><b>${n}</b><br><span class="mut">${t}</span></span></button>`).join('')}</div>
+  ${pushKarte()}
   ${gruppeKarte()}
   ${installText() ? `<div class="karte"><h2>Als App aufs Handy</h2>${installText()}</div>` : ''}
   <p class="mut">Design und Kalenderansicht gelten nur für dich.</p>`;
 
 function zeichne(nachOben) {
+  beruehrt = false;
   const el = document.getElementById('app'), alt = el.querySelector('main'), scroll = alt && !nachOben ? alt.scrollTop : 0;
   const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : '';
   document.documentElement.dataset.theme = ich.design;
   document.querySelector('meta[name=theme-color]').content = DESIGNS[ich.design][2];
   if (!meinName()) { el.innerHTML = beitritt(); return; }
-  const offen = seite && seite.art === 'termin' ? termine.find((t) => t.id === seite.id) : null;
-  if (seite && seite.art === 'termin' && !offen) seite = null;
-  const unter = profil || seite, titel = profil ? 'Profil' : seite ? (offen ? esc(terminName(offen)) : 'Neuer Termin') : BEREICHE[bereich].name;
-  const inhalt = profil ? profilSeite() : seite ? (offen ? terminSeite(offen) : neuSeite()) : (bereich === 'kalender' ? installHinweis() : '') + hinweis() + INHALT[bereich]();
+  const offen = seite && SEITEN[seite.art](seite);
+  if (seite && !offen) seite = null;
+  const unter = profil || seite, titel = profil ? 'Profil' : seite ? esc(offen[0]) : BEREICHE[bereich].name;
+  const inhalt = profil ? profilSeite() : seite ? offen[1]() : (bereich === 'kalender' ? installHinweis() + pushFrage() + erinnerungen() : '') + hinweis() + INHALT[bereich]();
   const wer = db ? personen.find((p) => p.id === stand.person_id) || { name: stand.name, farbe: 0 } : { name: ich.name, farbe: 0 };
   el.innerHTML = `<header>${unter ? '<button class="rund" data-a="zurueck" aria-label="Zurück">‹</button>' : stern(28)}<h1>${titel}</h1>
     <span class="mut">${JAHR}</span>${unter ? '' : `<button class="rund" data-a="profil" aria-label="Profil und Design">${kreis(wer)}</button>`}</header>
     ${db && offline ? '<p class="offline" role="status">Keine Verbindung. Du siehst den letzten Stand.</p>' : ''}
     <main>${inhalt}</main>
-    ${db && !unter && bereich === 'kalender' ? '<button class="plus" data-a="neu" aria-label="Neuer Termin">+</button>' : ''}
+    ${db && !unter && PLUS[bereich] ? `<button class="plus" data-a="${PLUS[bereich][0]}" aria-label="${PLUS[bereich][1]}">+</button>` : ''}
     <nav aria-label="Bereiche">${Object.entries(BEREICHE).map(([k, b]) => `<button data-a="bereich:${k}" ${!profil && bereich === k ? 'aria-current="page"' : ''}><span>${bild(k, 26)}</span>${b.name}</button>`).join('')}</nav>`;
   el.querySelector('main').scrollTop = scroll;
   if (fokus) { const f = [...el.querySelectorAll('[data-a]')].find((x) => x.dataset.a === fokus); if (f) f.focus({ preventScroll: true }); }
@@ -161,13 +173,14 @@ function zeichne(nachOben) {
 // ---------- Tippen und Eingeben ----------
 const zurueck = () => { profil = false; seite = null; codeSichtbar = false; };
 const abstimmen = (zeilen) => hole(db.from('stimmen').upsert(zeilen.map(([option_id, antwort]) => ({ option_id, antwort, person_id: stand.person_id }))));
+const jetztFest = () => { const t = seite && termine.find((x) => x.id === seite.id); if (t && t.art === 'fest') meldung = 'Alle sind einverstanden. Der Termin steht jetzt fest.'; };
 async function teilen(text, url) {
   try { if (navigator.share) { await navigator.share({ title: 'Ihr Kinderlein, planet', text, url }); return ''; } await navigator.clipboard.writeText(url ? text + ' ' + url : text); return 'Kopiert.'; }
   catch (f) { return f.name === 'AbortError' ? '' : 'Kopieren ging nicht. Bitte markiere den Code von Hand.'; }
 }
 const TUN = {
   bereich: (k) => { bereich = k; zurueck(); },
-  profil: () => { profil = true; },
+  profil: async () => { profil = true; await pushPruefen(); },
   zurueck,
   ansicht: (k) => { ich.ansicht = k; },
   design: (k) => { ich.design = k; },
@@ -183,10 +196,11 @@ const TUN = {
   neu: () => { entwurf = { art: 'vorschlag', titel: '', von: '15:00', bis: '17:00', ...entwurf }; if (!entwurf.titel || !entwurf.datum) entwurf.datum = iso(gewaehlt); seite = { art: 'neu' }; },
   art: (k) => { entwurf.art = k; entwurfSichern(); },
   termin: (id) => { seite = { art: 'termin', id }; },
-  stimme: async (option, antwort) => { await abstimmen([[option, antwort]]); await auffrischen(); },
-  alles: async (id) => { await abstimmen(termine.find((t) => t.id === id).optionen.map((o) => [o.id, 'ok'])); await auffrischen(); },
+  stimme: async (option, antwort) => { await abstimmen([[option, antwort]]); await auffrischen(); jetztFest(); },
+  alles: async (id) => { await abstimmen(termine.find((t) => t.id === id).optionen.map((o) => [o.id, 'ok'])); await auffrischen(); jetztFest(); },
   festlegen: async (option) => { await hole(db.rpc('termin_festlegen', { p_option: option })); await auffrischen(); meldung = 'Steht jetzt fest im Kalender.'; },
-  loeschen: async (id) => { if (sicher !== id) { sicher = id; return; } await hole(db.from('termine').delete().eq('id', id)); seite = null; await auffrischen(); }
+  loeschen: async (id) => { if (sicher !== id) { sicher = id; return; } await hole(db.from('termine').delete().eq('id', id)); seite = null; await auffrischen(); },
+  ...LISTEN_TUN, ...PUSH_TUN
 };
 const zeitenPruefen = (v, b) => { if (v === b) throw new Error('Beginn und Ende dürfen nicht gleich sein.'); };
 const SENDEN = {
@@ -197,7 +211,7 @@ const SENDEN = {
     await anmelden();
     await hole(weg === 'starten' ? db.rpc('gruppe_starten', { p_name: w.name }) : weg === 'geraet' ? db.rpc('geraet_verbinden', { p_code: w.code }) : db.rpc('beitreten', { p_code: w.code, p_name: w.name }));
     history.replaceState(null, '', location.pathname);
-    await auffrischen();
+    await auffrischen(); await pushPruefen();
   },
   umbenennen: async (w) => {
     if (!w.name) throw new Error('Bitte gib einen Namen ein.');
@@ -211,7 +225,8 @@ const SENDEN = {
     gewaehlt = ausIso(w.datum); entwurf = {}; entwurfSichern(); seite = null;
     await auffrischen();
   },
-  option: async (w) => { zeitenPruefen(w.von, w.bis); await hole(db.rpc('zeit_vorschlagen', { p_termin: seite.id, p_von: w.von, p_bis: w.bis })); await auffrischen(); }
+  option: async (w) => { zeitenPruefen(w.von, w.bis); await hole(db.rpc('zeit_vorschlagen', { p_termin: seite.id, p_von: w.von, p_bis: w.bis })); await auffrischen(); },
+  ...LISTEN_SENDEN
 };
 async function tue(aufgabe, nachOben) {
   if (laeuft) return;
@@ -226,31 +241,40 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a]');
   if (!b) return;
   const [was, ...wert] = b.dataset.a.split(':');
-  if (was !== 'loeschen') sicher = '';
-  const x = await tue(() => TUN[was](...wert), ['bereich', 'profil', 'zurueck', 'ansicht', 'waehle', 'neu', 'termin', 'weg'].includes(was));
+  if (!['loeschen', 'todoWeg', 'ideeWeg', 'karteWeg'].includes(was)) sicher = '';
+  const x = await tue(() => TUN[was](...wert), ['bereich', 'profil', 'zurueck', 'ansicht', 'waehle', 'neu', 'termin', 'weg', 'filter', 'neuTodo', 'todo', 'neuKarte', 'karte', 'archiv'].includes(was));
   if (x) zeichne(x.nachOben);
 });
 document.addEventListener('input', (e) => {
   if (e.target.form && e.target.form.dataset.f === 'termin') { entwurf[e.target.name] = e.target.value; entwurfSichern(); }
+  if (form && e.target.form && e.target.form.dataset.f === form.art) { form[e.target.name] = e.target.value; formGeaendert(); }
+});
+document.addEventListener('change', async (e) => {
+  const w = e.target.dataset.w;
+  if (!w) return;
+  const [was, id] = w.split(':'), wert = e.target.value, x = await tue(() => TUN[was](id, wert));
+  if (x) zeichne();
 });
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const form = e.target, art = form.dataset.f, werte = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
-  const x = await tue(() => SENDEN[art](werte), art !== 'umbenennen' && art !== 'option');
+  const art = e.target.dataset.f, werte = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, v.trim()]));
+  const x = await tue(() => SENDEN[art](werte), !['umbenennen', 'option', 'idee', 'kartePlan'].includes(art));
   if (!x) return;
   zeichne(x.nachOben);
-  if (x.fehler) document.querySelectorAll(`form[data-f="${art}"] input`).forEach((i) => { if (i.name in werte) i.value = werte[i.name]; });
+  if (x.fehler) document.querySelectorAll(`form[data-f="${art}"] :is(input, select, textarea)`).forEach((i) => { if (i.name in werte) i.value = werte[i.name]; });
 });
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installFrage = e; if (meinName() && !profil && !seite) zeichne(); });
 
 if (!ANSICHTEN[ich.ansicht]) ich.ansicht = 'woche';
 if (!DESIGNS[ich.design]) ich.design = 'fest';
 // Alle 20 Sekunden und beim Zurückkehren nachsehen, ob die anderen etwas geändert haben
+let beruehrt = false;     // auf der offenen Seite wurde schon etwas eingetippt
+document.addEventListener('input', () => { beruehrt = true; });
 async function nachsehen() {
   if (!db || laeuft || document.hidden) return;
   const neu = await auffrischen();
-  const tippt = document.activeElement && document.activeElement.matches('input');
-  if (neu && !laeuft && !tippt && !(seite && seite.art === 'neu')) zeichne();
+  const tippt = document.activeElement && document.activeElement.matches('input, select, textarea');
+  if (neu && !laeuft && !tippt && !(seite && ['neu', 'todo', 'karteNeu', 'karte'].includes(seite.art) && document.querySelector('main form') && beruehrt)) zeichne();
 }
 if (db) {
   kopieLaden();
@@ -260,5 +284,5 @@ if (db) {
   setInterval(nachsehen, 20000);
 }
 zeichne();
-nachsehen();
+nachsehen().then(pushStart);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

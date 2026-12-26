@@ -9,13 +9,13 @@ const db = ADRESSE && SCHLUESSEL && !FALSCHER_SCHLUESSEL ? supabase.createClient
 
 const KOPIE = 'kinderlein-daten';
 let stand = null;         // wer ich bin, samt Codes
-let personen = [], termine = [];
+let personen = [], termine = [], todos = [], karten = [];
 let offline = false;
 
 function kopieLaden() {
-  try { const k = JSON.parse(localStorage.getItem(KOPIE)); if (k) ({ stand, personen, termine } = k); } catch { /* keine Kopie */ }
+  try { const k = JSON.parse(localStorage.getItem(KOPIE)); if (k) ({ stand, personen, termine, todos = [], karten = [] } = k); } catch { /* keine Kopie */ }
 }
-function kopieSichern() { try { localStorage.setItem(KOPIE, JSON.stringify({ stand, personen, termine })); } catch { /* voll oder gesperrt */ } }
+function kopieSichern() { try { localStorage.setItem(KOPIE, JSON.stringify({ stand, personen, termine, todos, karten })); } catch { /* voll oder gesperrt */ } }
 
 function klartext(error, status) {
   const m = (error && error.message) || '';
@@ -41,18 +41,20 @@ const TERMIN_FELDER = 'id,art,titel,datum,von,bis,person_id,private_titel(titel)
 
 // Lädt alles neu. Gibt true zurück, wenn sich etwas geändert hat.
 async function auffrischen() {
-  const vorher = JSON.stringify([stand, personen, termine, offline]);
+  const alles = () => JSON.stringify([stand, personen, termine, todos, karten, offline]), vorher = alles();
   try {
     const { data } = await db.auth.getSession();
-    if (!data.session) { stand = null; personen = []; termine = []; }
+    if (!data.session) { stand = null; personen = []; termine = []; todos = []; karten = []; }
     else {
-      const [s, p, t] = await Promise.all([hole(db.rpc('mein_stand')), hole(db.from('personen').select('id,name,farbe').order('farbe')), hole(db.from('termine').select(TERMIN_FELDER).order('datum').order('von').order('id'))]);
-      stand = s; personen = p;
+      const [s, p, t, td, kt] = await Promise.all([hole(db.rpc('mein_stand')), hole(db.from('personen').select('id,name,farbe').order('farbe')), hole(db.from('termine').select(TERMIN_FELDER).order('datum').order('von').order('id')),
+        hole(db.from('todos').select('*').order('erstellt').order('id')), hole(db.from('geschenkkarten').select('*,geschenkideen(*)').order('erstellt').order('id'))]);
+      stand = s; personen = p; todos = td;
+      karten = kt.map((k) => ({ ...k, geschenkideen: k.geschenkideen.sort((a, b) => a.erstellt.localeCompare(b.erstellt) || a.id.localeCompare(b.id)) }));
       termine = t.map((x) => ({ ...x, von: x.von.slice(0, 5), bis: x.bis.slice(0, 5), titel: x.titel || (x.private_titel && x.private_titel.titel) || '',
         optionen: x.optionen.map((o) => ({ ...o, von: o.von.slice(0, 5), bis: o.bis.slice(0, 5) })).sort((a, b) => a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis)) }));
     }
     offline = false;
     kopieSichern();
   } catch (f) { offline = true; if (!f.netz && navigator.onLine) console.warn(f.message); }
-  return vorher !== JSON.stringify([stand, personen, termine, offline]);
+  return vorher !== alles();
 }

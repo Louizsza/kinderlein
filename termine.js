@@ -12,6 +12,11 @@ const terminName = (t) => t.art === 'privat' && !meins(t) ? person(t.person_id).
 const amTag = (d) => termine.filter((t) => t.datum === iso(d));
 const meineStimme = (o) => (o.stimmen.find((s) => s.person_id === stand.person_id) || {}).antwort;
 const offeneFragen = () => termine.filter((t) => t.art === 'vorschlag' && t.datum >= iso(heute()) && t.optionen.some((o) => !meineStimme(o)));
+// Haben alle auf alles geantwortet, und welche Zeiten passen dann allen?
+const alleDa = (t) => personen.length > 1 && t.optionen.every((o) => o.stimmen.length >= personen.length);
+const passend = (t) => t.optionen.filter((o) => o.stimmen.length >= personen.length && o.stimmen.every((s) => s.antwort !== 'nein'));
+const beliebt = (o) => o.stimmen.filter((s) => s.antwort === 'gern').length;
+const favoriten = (t) => { const p = passend(t), m = Math.max(...p.map(beliebt)), f = p.filter((o) => beliebt(o) === m); return f.length < p.length ? f.map((o) => o.id) : []; };
 const ANTWORT = { gern: 'am liebsten', ok: 'passt', nein: 'geht nicht' };
 
 const terminKnopf = (t, form = '') => `<button class="termin ${t.art} ${form}" data-a="termin:${t.id}"><span>${form === 'hoch' ? t.von + '–' + t.bis : t.von}</span> <b>${esc(terminName(t))}</b></button>`;
@@ -29,6 +34,7 @@ const LEGENDE = '<div class="legende mut"><span><i class="fest"></i>Fest</span><
 function anfragen() {
   const f = offeneFragen();
   return f.slice(0, 2).map((t) => `<button class="frage" data-a="termin:${t.id}"><span><b>${esc(t.titel)}, ${WT[ausIso(t.datum).getDay()]} ${ausIso(t.datum).getDate()}. ${ausIso(t.datum).getMonth() + 1}.</b><br><span class="mut">Wann passt es dir?</span></span><b class="akz">Antworten</b></button>`).join('') +
+    termine.filter((t) => t.art === 'vorschlag' && t.datum >= iso(heute()) && alleDa(t) && passend(t).length > 1).slice(0, 2).map((t) => `<button class="frage" data-a="termin:${t.id}"><span><b>${esc(t.titel)}</b><br><span class="mut">${passend(t).length} Zeiten passen allen</span></span><b class="akz">Festlegen</b></button>`).join('') +
     (f.length > 2 ? `<p class="mut">Und ${f.length - 2} weitere offene Anfragen im Kalender.</p>` : '');
 }
 
@@ -37,7 +43,7 @@ const ENTWURF = 'kinderlein-entwurf';
 let entwurf = {};
 try { entwurf = JSON.parse(localStorage.getItem(ENTWURF)) || {}; } catch { /* leer */ }
 const entwurfSichern = () => { try { localStorage.setItem(ENTWURF, JSON.stringify(entwurf)); } catch { /* egal */ } };
-const ARTEN = { vorschlag: ['Vorschlag', 'Die anderen werden in der App gefragt, welche Zeit ihnen passt.', 'Vorschlagen'], fest: ['Fest', 'Steht für alle verbindlich im Kalender.', 'Eintragen'], privat: ['Privat', 'Die anderen sehen nur, dass du verhindert bist, nicht den Titel.', 'Eintragen'] };
+const ARTEN = { vorschlag: ['Vorschlag', 'Die anderen werden gefragt, welche Zeit ihnen passt.', 'Vorschlagen'], fest: ['Fest', 'Steht für alle verbindlich im Kalender.', 'Eintragen'], privat: ['Privat', 'Die anderen sehen nur, dass du verhindert bist, nicht den Titel.', 'Eintragen'] };
 function neuSeite() {
   const e = entwurf;
   return `<form data-f="termin"><div class="wahl" role="group" aria-label="Art">${Object.entries(ARTEN).map(([k, [n]]) => `<button type="button" data-a="art:${k}" aria-pressed="${e.art === k}">${n}</button>`).join('')}</div>
@@ -53,10 +59,10 @@ function terminSeite(t) {
   const d = ausIso(t.datum), wer = person(t.person_id), kopf = `<p class="mut">${lang(d)}${t.art === 'vorschlag' ? ' · Vorschlag von ' + esc(wer.name) : `, ${t.von}–${t.bis} Uhr`}</p>`;
   const loeschen = meins(t) ? `<button class="neben" data-a="loeschen:${t.id}">${sicher === t.id ? 'Wirklich löschen? Noch einmal tippen' : 'Termin löschen'}</button>` : '';
   if (t.art !== 'vorschlag') return `${kopf}<div class="karte"><p>${t.art === 'fest' ? 'Fester Termin, eingetragen von ' + esc(wer.name) + '.' : meins(t) ? 'Dein privater Termin. Die anderen sehen nur, dass du verhindert bist.' : esc(wer.name) + ' hat in dieser Zeit einen privaten Termin.'}</p></div>${hinweis()}${loeschen}`;
-  return `${kopf}${hinweis()}<button class="neben akz" data-a="alles:${t.id}">Für mich passt alles</button>${t.optionen.map((o) => {
+  return `${kopf}${hinweis()}<button class="neben akz" data-a="alles:${t.id}">Für mich passt alles</button><p class="${alleDa(t) ? 'akz klein' : 'mut'}">${!alleDa(t) ? 'Sobald alle geantwortet haben und genau eine Zeit allen passt, wird sie automatisch fest.' : passend(t).length > 1 ? 'Mehrere Zeiten passen allen. Bitte legt eine fest.' : 'Keine Zeit passt allen. Schlagt unten eine andere vor.'}</p>${t.optionen.map((o) => {
     const [v, b] = spanne(o), wahl = meineStimme(o), ja = o.stimmen.filter((s) => s.antwort !== 'nein').length;
     const konflikt = [...new Set(termine.filter((x) => x.art === 'privat' && x.datum === t.datum && spanne(x)[0] < b && v < spanne(x)[1]).map((x) => x.person_id))].map((id) => id === stand.person_id ? 'dir' : esc(person(id).name));
-    return `<div class="karte option"><div class="zeile"><b>${o.von}–${o.bis}</b><span class="mut">${ja} von ${personen.length} können</span></div>
+    return `<div class="karte option"><div class="zeile"><b>${o.von}–${o.bis}</b><span class="mut">${ja} von ${personen.length} können</span></div>${alleDa(t) && favoriten(t).includes(o.id) ? '<p class="akz klein">Beliebteste Zeit</p>' : ''}
       ${konflikt.length ? `<p class="akz klein">Konflikt: privater Termin von ${konflikt.join(', ')}</p>` : ''}
       <div class="leute">${personen.filter((p) => p.id !== stand.person_id).map((p) => { const s = o.stimmen.find((x) => x.person_id === p.id); return `<span>${kreis(p, 'kl')}${esc(p.name)}: ${s ? ANTWORT[s.antwort] : 'offen'}</span>`; }).join('')}</div>
       <div class="drei" role="group" aria-label="Deine Antwort für ${o.von} Uhr">${[['gern', 'Am liebsten'], ['ok', 'Passt'], ['nein', 'Geht nicht']].map(([k, n]) => `<button data-a="stimme:${o.id}:${k}" aria-pressed="${wahl === k}">${n}</button>`).join('')}</div>
