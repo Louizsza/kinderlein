@@ -1,5 +1,5 @@
 // Macht die App auch ohne Internet startbar. Mit Internet wird immer die neueste Fassung geladen.
-const LAGER = 'kinderlein-6';
+const LAGER = 'kinderlein-7';
 const DATEIEN = ['./', 'index.html', 'app.css', 'app.js', 'formulare.js', 'termine.js', 'abrechnung.js', 'listen.js', 'push.js', 'daten.js', 'einstellungen.js', 'supabase.js', 'manifest.webmanifest', 'schrift-text.woff2', 'schrift-titel.woff2', 'icon-192.png', 'icon-512.png', 'icon-gruen-192.png', 'icon-gruen-512.png', 'icon-iphone.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(LAGER).then((c) => c.addAll(DATEIEN))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('kinderlein-') && k !== LAGER).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

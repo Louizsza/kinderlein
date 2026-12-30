@@ -7,7 +7,8 @@
 [data-theme="dunkel"] { --bg: #111413; --card: #1C201F; --line: #3A413E; --ink: #F1F4F2; --mut: #A9B3AE; --acc: #F0C766; --on: #1A1A12; --bar: #0B0D0C; --soft: #2C3330; --rot: #FFB4A2; --b1: rgba(240,199,102,.12); --b2: rgba(255,255,255,.07); --b3: rgba(0,0,0,.45); --hd: Figtree, sans-serif; color-scheme: dark; }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); }
+/* Die Seite selbst scrollt nie, nur der Inhalt. 100 % ist die Höhe ohne die Bedienleisten des Handys. */
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
 body { font: 16px/1.4 Figtree, system-ui, sans-serif; color: var(--ink); -webkit-text-size-adjust: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; touch-action: manipulation; }
@@ -18,7 +19,7 @@ h2 { font-size: 18px; }
 p { margin: 0; }
 .mut { color: var(--mut); font-size: 14px; }
 
-#app { position: relative; height: 100dvh; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; }
+#app { position: relative; height: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; }
 header { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(14px + env(safe-area-inset-top)) 16px 10px; }
 header h1 { flex: 1; }
 main { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 16px 24px; display: flex; flex-direction: column; gap: 14px; }

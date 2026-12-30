@@ -14,7 +14,7 @@ const offeneFragen = () => termine.filter((t) => t.art === 'vorschlag' && t.datu
 const alleDa = (t) => betroffen(t).some((p) => p.id !== t.person_id) && t.optionen.every((o) => betroffen(t).every((p) => stimmeVon(o, p.id)));
 const passend = (t) => t.optionen.filter((o) => betroffen(t).every((p) => ja(stimmeVon(o, p.id))));
 
-const terminKnopf = (t) => `<button class="termin zeilig ${t.art}" data-a="termin:${t.id}"><span>${t.von}</span><b>${esc(terminName(t))}</b></button>`;
+const terminKnopf = (t) => `<button class="termin zeilig ${t.art}" data-a="termin:${t.id}" ${fremdPrivat(t) ? '' : `data-lang="termin" data-id="${t.id}"`}><span>${t.von}</span><b>${esc(terminName(t))}</b></button>`;
 
 // Verteilt gleichzeitige Termine nebeneinander
 function bloecke(liste, anfang, H) {
@@ -26,7 +26,7 @@ const beginn = (listen, normal) => Math.min(normal, ...listen.map((t) => Math.fl
 
 function tagesraster(d) {
   const liste = amTag(d), a = beginn(liste, 7), H = 48;
-  return `<div class="tag" style="height:${(24 - a) * H}px">${Array.from({ length: 24 - a }, (_, i) => `<button class="stunde mut" data-a="neuAm:${d.getTime()}:${i + a}" style="top:${i * H}px;height:${H}px" aria-label="Neuer Termin um ${i + a} Uhr">${zwei(i + a)}:00</button>`).join('')}<div class="bloecke">${bloecke(liste, a, H).map((x) => `<button class="termin block ${x.t.art}" data-a="termin:${x.t.id}" style="${stelle(x)}"><b>${esc(terminName(x.t))}</b><span>${x.t.von}–${x.t.bis}${x.t.ort ? ' · ' + esc(x.t.ort) : ''}</span></button>`).join('')}</div></div>`;
+  return `<div class="tag" style="height:${(24 - a) * H}px">${Array.from({ length: 24 - a }, (_, i) => `<button class="stunde mut" data-a="neuAm:${d.getTime()}:${i + a}" style="top:${i * H}px;height:${H}px" aria-label="Neuer Termin um ${i + a} Uhr">${zwei(i + a)}:00</button>`).join('')}<div class="bloecke">${bloecke(liste, a, H).map((x) => `<button class="termin block ${x.t.art}" data-a="termin:${x.t.id}" ${fremdPrivat(x.t) ? '' : `data-lang="termin" data-id="${x.t.id}"`} style="${stelle(x)}"><b>${esc(terminName(x.t))}</b><span>${x.t.von}–${x.t.bis}${x.t.ort ? ' · ' + esc(x.t.ort) : ''}</span></button>`).join('')}</div></div>`;
 }
 
 // Drei Tage auf einen Blick: Morgen, Mittag und Abend sind an Farbe und Zeichen erkennbar
@@ -39,7 +39,7 @@ function dreiTage(start) {
   const teile = TEILE.map(([bis, k, name, d], i) => { const von = i ? TEILE[i - 1][0] : a, hoch = (bis - von) * H, s = `<div class="teil ${k}" style="top:${y}px;height:${hoch}px"></div><svg class="zeichen" style="top:${y + hoch / 2 - 10}px" width="20" height="20" viewBox="0 0 24 24" role="img" aria-label="${name}"><path d="${d}"/></svg>`; y += hoch; return s; }).join('');
   return `<div class="dreiKopf">${tage.map((d) => `<button class="${gleich(d, h) ? 'heute' : ''}" data-a="waehle:${d.getTime()}" aria-label="${lang(d)}, Tagesansicht öffnen"><span class="mut">${WT[d.getDay()]}</span> <b>${d.getDate()}</b></button>`).join('')}</div>
     <div class="drei3" style="height:${hoehe}px">${teile}<div class="dreiSpalten">${tage.map((d) => `<div>${Array.from({ length: 24 - a }, (_, i) => `<button class="luecke" tabindex="-1" data-a="neuAm:${d.getTime()}:${i + a}" style="top:${i * H}px;height:${H}px" aria-label="Neuer Termin, ${lang(d)}, ${i + a} Uhr"></button>`).join('')}
-      ${bloecke(amTag(d), a, H).map((x) => { const zeit = x.hoch > 46, zeilen = Math.max(1, Math.floor((x.hoch - (zeit ? 21 : 5)) / 15)); return `<button class="termin eng ${x.t.art}" data-a="termin:${x.t.id}" style="${stelle(x)}" aria-label="${esc(terminName(x.t))}, ${x.t.von} Uhr"><b style="-webkit-line-clamp:${zeilen}">${esc(terminName(x.t))}</b>${zeit ? `<span>${x.t.von}</span>` : ''}</button>`; }).join('')}</div>`).join('')}</div></div>`;
+      ${bloecke(amTag(d), a, H).map((x) => { const zeit = x.hoch > 46, zeilen = Math.max(1, Math.floor((x.hoch - (zeit ? 21 : 5)) / 15)); return `<button class="termin eng ${x.t.art}" data-a="termin:${x.t.id}" ${fremdPrivat(x.t) ? '' : `data-lang="termin" data-id="${x.t.id}"`} style="${stelle(x)}" aria-label="${esc(terminName(x.t))}, ${x.t.von} Uhr"><b style="-webkit-line-clamp:${zeilen}">${esc(terminName(x.t))}</b>${zeit ? `<span>${x.t.von}</span>` : ''}</button>`; }).join('')}</div>`).join('')}</div></div>`;
 }
 // Alle drei Tage sollen ohne Scrollen von morgens bis abends sichtbar sein
 function dreiAnpassen() {
@@ -83,7 +83,7 @@ function terminSeite(t) {
     ${t.ort ? `<p class="mitZeichen">${zeichen('M12 21c4-5 6.500-8 6.500-11a6.500 6.500 0 0 0-13 0c0 3 2.500 6 6.500 11z M12 7.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z')}<b>${esc(t.ort)}</b></p>` : ''}
     ${t.art === 'privat' ? `<p class="mut">${meins(t) ? 'Dein privater Termin. Die anderen sehen nur, dass du verhindert bist.' : esc(wer.name) + ' hat in dieser Zeit einen privaten Termin.'}</p>` : `<div class="leute"><span class="mut">Betrifft</span>${leute.map((p) => `<span>${kreis(p, 'kl')}${esc(p.name)}</span>`).join('')}</div><p class="mut">${t.art === 'vorschlag' ? 'Vorschlag von ' : 'Eingetragen von '}${esc(wer.name)}</p>`}</div>
     ${t.anmerkung ? `<div class="karte"><b class="mut">Anmerkungen</b><p class="frei">${mitLinks(t.anmerkung)}</p></div>` : ''}${hinweis()}`;
-  const fuss = `${fremdPrivat(t) ? '' : `<button class="haupt" data-a="terminForm:${t.id}">Termin bearbeiten</button>`}${meins(t) ? `<button class="neben" data-a="loeschen:${t.id}">${sicher === t.id ? 'Wirklich löschen? Noch einmal tippen' : 'Termin löschen'}</button>` : ''}`;
+  const fuss = `${fremdPrivat(t) ? '' : `<button class="haupt" data-a="terminForm:${t.id}">Termin bearbeiten</button><button class="neben" data-a="loeschen:${t.id}">${sicher === t.id ? 'Wirklich löschen? Noch einmal tippen' : t.art === 'vorschlag' ? 'Vorschlag löschen' : 'Termin löschen'}</button>`}`;
   if (t.art !== 'vorschlag') return kopf + fuss;
   return `${kopf}<p class="${alleDa(t) ? 'akz klein' : 'mut'}">${!alleDa(t) ? 'Sobald alle Betroffenen geantwortet haben und genau eine Zeit allen passt, wird sie automatisch fest.' : passend(t).length > 1 ? 'Mehrere Zeiten passen allen. Bitte legt eine fest.' : 'Keine Zeit passt allen. Schlagt unten eine andere vor.'}</p>${t.optionen.map((o) => {
     const [v, b] = spanne(o), wahl = stimmeVon(o, stand.person_id);
@@ -99,6 +99,11 @@ function terminSeite(t) {
 
 // ---------- Aktionen ----------
 const abstimmen = (option_id, antwort) => hole(db.from('stimmen').upsert({ option_id, antwort, person_id: stand.person_id }));
+async function terminLoeschen(id) {
+  const weg = await hole(db.from('termine').delete().eq('id', id).select('id'));
+  await auffrischen();
+  if (!weg.length && termine.some((t) => t.id === id)) throw new Error('Das hat nicht geklappt. In Supabase fehlt noch das neueste Datenbank-Update.');
+}
 const jetztFest = () => { const t = seite && termine.find((x) => x.id === seite.id); if (t && t.art === 'fest') meldung = 'Alle sind einverstanden. Der Termin steht jetzt fest.'; };
 const zeitenPruefen = (v, b) => { if (v === b) throw new Error('Beginn und Ende dürfen nicht gleich sein.'); };
 function neuerTermin(d, h) {
@@ -118,7 +123,7 @@ const TERMIN_TUN = {
   terminForm: (id) => { oeffne(terminForm(termine.find((t) => t.id === id))); seite = { art: 'terminForm', id }; },
   stimme: async (option, antwort) => { await abstimmen(option, antwort); await auffrischen(); jetztFest(); },
   festlegen: async (option) => { await hole(db.rpc('termin_festlegen', { p_option: option })); await auffrischen(); meldung = 'Steht jetzt fest im Kalender.'; },
-  loeschen: async (id) => { if (sicher !== id) { sicher = id; return; } await hole(db.from('termine').delete().eq('id', id)); seite = null; await auffrischen(); }
+  loeschen: async (id) => { if (sicher !== id) { sicher = id; return; } await terminLoeschen(id); seite = null; }
 };
 const TERMIN_SENDEN = {
   terminForm: async () => {

@@ -66,12 +66,12 @@ function geschenkListe() {
   if (!db) return leer('geschenke', 'Noch keine Geschenkkarten', 'Hier sammelt ihr Ideen, sobald die Datenbank verbunden ist.');
   const liste = kartenJahr();
   if (!liste.length) return leer('geschenke', 'Noch keine Geschenkkarten', 'Tippe auf das Plus. Jede Karte sehen nur die Personen, die du auswählst.');
-  return `<p class="mut">Du siehst nur Karten, die für dich freigegeben sind.</p><div class="stapelliste" data-sortiert="karten">${liste.map((k) => { const an = k.geschenkideen.filter((i) => i.ausgewaehlt), l = (an.length ? an : k.geschenkideen).map((i) => i.idee).join(', '); return `<div class="karte geschenk" data-id="${k.id}" data-lang="karte"><button data-a="karte:${k.id}"><span class="zeile"><b>Für ${esc(k.fuer)}</b><span class="stapel">${k.sichtbar_fuer.map((id) => kreis(person(id), 'kl')).join('')}</span></span>
+  return `<p class="mut">Du siehst nur Karten, die für dich freigegeben sind.</p><div class="stapelliste" data-sortiert="karten">${liste.map((k) => { const an = k.geschenkideen.filter((i) => i.ausgewaehlt), l = (an.length ? an : k.geschenkideen).map((i) => i.idee).join(', '); return `<div class="karte geschenk" data-id="${k.id}" data-lang="karte"><button data-a="karte:${k.id}"><span class="zeile"><b>Für ${esc(k.fuer)}</b><span class="stapel">${personen.filter((p) => k.sichtbar_fuer.includes(p.id)).map((p) => kreis(p, 'kl')).join('')}</span></span>
     <span>${l ? (an.length ? '' : 'Ideen: ') + esc(l) : 'Noch keine Ideen'}</span>${kartenStand(k)}</button>${griff}</div>`; }).join('')}</div><div class="platz"></div>`;
 }
 const werKey = (id, name) => id ? 'p:' + id : name ? gast(name) : '';
 const ideeForm = (i) => ({ id: i.id, idee: i.idee, preis: i.preis === null ? '' : String(Number(i.preis)).replace('.', ','), ausgewaehlt: i.ausgewaehlt, wer: werKey(i.zustaendig, i.zustaendig_name), bezahlt: werKey(i.bezahlt_von, i.bezahlt_name), teilen: i.teilen ? i.teilen.map((x) => 'p:' + x) : null, teilenG: i.teilen_namen.map(gast), ...ausFrist(i), erledigt: i.erledigt });
-const karteForm = (k) => ({ art: 'karte', id: k.id, jahr: k.jahr, fuer: k.fuer, sicht: k.sichtbar_fuer, nurIch: false, gaeste: k.gaeste.join(', '), ideen: k.geschenkideen.map(ideeForm), weg: [] });
+const karteForm = (k) => ({ art: 'karte', id: k.id, jahr: k.jahr, fuer: k.fuer, sicht: k.sichtbar_fuer, gaeste: k.gaeste.join(', '), ideen: k.geschenkideen.map(ideeForm), weg: [] });
 const gaesteListe = (f) => { const l = [...f.gaeste.split(',').map((x) => x.trim()).filter(Boolean).map(gast), ...f.ideen.flatMap((i) => [i.wer, i.bezahlt, ...i.teilenG]).filter((x) => x.startsWith('g:'))]; return [...new Map(l.map((x) => [gleichKey(x), x])).values()]; };
 const teilt = (f, i) => [...(i.teilen || f.sicht.map((x) => 'p:' + x)), ...i.teilenG];
 function centAus(t) { const roh = t.replace(/[€\s]/g, ''); if (!roh) return null; const n = Number(/,/.test(roh) ? roh.replace(/\./g, '').replace(',', '.') : roh); return n >= 0 && n < 1000000 ? n : NaN; }
@@ -79,7 +79,7 @@ function karteSeite() {
   const f = form, gaeste = gaesteListe(f), leute = [...f.sicht.map((x) => 'p:' + x), ...gaeste];
   const wahl = (i, feld) => leute.map((k) => chip(werIst(k), gleichKey(i[feld]) === gleichKey(k), `iWer:${f.ideen.indexOf(i)}:${feld}:${encodeURIComponent(k)}`)).join('');
   return `<form data-f="karte"><label>Für wen?<input name="fuer" value="${esc(f.fuer)}" maxlength="60" placeholder="Name"></label>
-    <div class="feld"><b>Wer darf die Karte sehen?</b><div class="chips">${personen.map((p) => p.id === stand.person_id ? chip(p, true, 'sicht:' + p.id, true) : chip(p, f.sicht.includes(p.id), 'sicht:' + p.id)).join('')}${f.id ? '' : `<button type="button" class="chip nurText" data-a="nurIch" aria-pressed="${f.nurIch}">Nur ich</button>`}</div><p class="mut">Wer nicht ausgewählt ist, erfährt nichts von der Karte und ihren To-dos.</p></div>
+    <div class="feld"><b>Wer darf die Karte sehen?</b><div class="chips">${personen.map((p) => p.id === stand.person_id ? chip(p, true, 'sicht:' + p.id, true) : chip(p, f.sicht.includes(p.id), 'sicht:' + p.id)).join('')}</div><p class="mut">${f.sicht.length < 2 ? 'Nur du siehst diese Karte und ihre To-dos.' : 'Wer nicht ausgewählt ist, erfährt nichts von der Karte und ihren To-dos.'}</p></div>
     <label>Personen ohne App<input name="gaeste" data-zeichne value="${esc(f.gaeste)}" maxlength="200" placeholder="mit Komma trennen, z. B. Tante Gabi, Opa"></label>
     <h2>Geschenke</h2>${f.ideen.map((i, n) => { const auf = f.auf === i.id, c = centAus(i.preis), t = teilt(f, i), w = i.wer && werIst(i.wer);
       return `<div class="karte idee2 ${i.ausgewaehlt ? 'an' : ''}"><div class="ideeKopf"><button type="button" class="rund" data-a="iStern:${n}" aria-pressed="${i.ausgewaehlt}" aria-label="Ausgewählt: ${esc(i.idee)}">${stern(28)}</button>
@@ -96,7 +96,6 @@ function karteSeite() {
 }
 async function karteSpeichern(f) {
   if (!f.fuer.trim()) throw new Error('Bitte gib ein, für wen die Geschenke sind.');
-  if (!f.id && f.sicht.length < 2 && !f.nurIch) throw new Error('Bitte wähle aus, wer die Karte sehen darf.');
   const alt = f.id && f.orig ? new Map(JSON.parse(f.orig).ideen.map((i) => [i.id, JSON.stringify(i)])) : new Map();
   const id = (k) => k.startsWith('p:') ? k.slice(2) : null, name = (k) => k.startsWith('g:') ? k.slice(2) : null;
   const ideen = f.ideen.filter((i) => alt.get(i.id) !== JSON.stringify(i)).map((i) => {
@@ -128,7 +127,7 @@ async function uebernehmen(j) {
   uebernahme = uebernahme.filter((id) => !t.some((x) => x.id === id));
   for (const x of k) {
     const f = karteForm({ ...x, geschenkideen: x.geschenkideen.map((i) => ({ ...i, id: crypto.randomUUID(), frist: vor(i.frist), reminder_am: vor(i.reminder_am), erledigt: false, ausgewaehlt: false, bezahlt_von: null, bezahlt_name: null })) });
-    await karteSpeichern({ ...f, id: null, jahr: JAHR, nurIch: true, orig: '' });
+    await karteSpeichern({ ...f, id: null, jahr: JAHR, orig: '' });
     uebernahme = uebernahme.filter((id) => id !== x.id);
   }
   await auffrischen();
@@ -147,11 +146,10 @@ const LISTEN_TUN = {
   erledigt: async (art, id) => { const x = art === 'todo' ? todos.find((t) => t.id === id) : alleIdeen().find((i) => i.id === id); await aendere(art === 'todo' ? 'todos' : 'geschenkideen', id, { erledigt: !x.erledigt }); },
   unterpunkt: async (id, i) => { const u = todos.find((x) => x.id === id).unterpunkte.map((x, n) => n === Number(i) ? { ...x, e: !x.e } : x); await aendere('todos', id, { unterpunkte: u }); },
   todoWeg: async (id) => { if (await loesche('todos', id)) { formWeg(); seite = null; } },
-  neuKarte: () => { oeffne({ art: 'karte', id: null, jahr: JAHR, fuer: '', sicht: [stand.person_id], nurIch: false, gaeste: '', ideen: [], weg: [] }); seite = { art: 'karte' }; },
+  neuKarte: () => { oeffne({ art: 'karte', id: null, jahr: JAHR, fuer: '', sicht: [stand.person_id], gaeste: '', ideen: [], weg: [] }); seite = { art: 'karte' }; },
   karte: (id, auf) => { const k = karten.find((x) => x.id === id); if (!k) return; oeffne({ ...karteForm(k), auf }); seite = { art: 'karte', id }; },
   idee: (id) => { const i = alleIdeen().find((x) => x.id === id); if (i) LISTEN_TUN.karte(i.karte.id, id); },
-  sicht: (id) => { const s = wechsle(form.sicht, id); form.sicht = personen.map((p) => p.id).filter((x) => s.includes(x)); form.nurIch = false; form.ideen.forEach((i) => { if (i.teilen) i.teilen = i.teilen.filter((x) => form.sicht.includes(x.slice(2))); if (i.wer === 'p:' + id && !form.sicht.includes(id)) i.wer = ''; }); formGeaendert(); },
-  nurIch: () => { form.nurIch = !form.nurIch; form.sicht = [stand.person_id]; formGeaendert(); },
+  sicht: (id) => { const s = wechsle(form.sicht, id); form.sicht = personen.map((p) => p.id).filter((x) => s.includes(x)); form.ideen.forEach((i) => { if (i.teilen) i.teilen = i.teilen.filter((x) => form.sicht.includes(x.slice(2))); if (i.wer === 'p:' + id && !form.sicht.includes(id)) i.wer = ''; }); formGeaendert(); },
   iStern: (n) => { form.ideen[n].ausgewaehlt = !form.ideen[n].ausgewaehlt; formGeaendert(); },
   iAuf: (id) => { form.auf = form.auf === id ? null : id; },
   iNeu: () => { const id = crypto.randomUUID(); form.ideen.push(ideeForm({ id, idee: '', preis: null, ausgewaehlt: false, teilen: null, teilen_namen: [], erledigt: false })); form.auf = id; formGeaendert(); },
@@ -175,10 +173,10 @@ const LISTEN_TUN = {
     if (sicher !== id) { sicher = id; return; }
     // Bei einem To-do aus der Geschenkeplanung bleibt das Geschenk auf der Karte
     if (art === 'idee') await aendere('geschenkideen', id, { zustaendig: null, frist: null, reminder_minuten: null, reminder_am: null, erledigt: false });
+    else if (art === 'termin') await terminLoeschen(id);
     else await loesche(art === 'todo' ? 'todos' : 'geschenkkarten', id);
     menue = null; sicher = '';
-  },
-  schiebe: async (r) => { const art = menue.art === 'karte' ? 'karten' : 'todos', ids = [...document.querySelectorAll(`[data-sortiert="${art}"] > [data-id]`)].map((x) => x.dataset.id), a = ids.indexOf(menue.id), b = a + Number(r); if (a < 0 || b < 0 || b >= ids.length) return; [ids[a], ids[b]] = [ids[b], ids[a]]; await sortiere(art, ids); }
+  }
 };
 const LISTEN_SENDEN = {
   todo: async () => {
@@ -200,12 +198,11 @@ const LISTEN_SENDEN = {
 let menue = null, geradeLang = false, zieht = null, druck = null;
 function menueBild() {
   if (!menue) return '';
-  const x = menue.art === 'todo' ? todos.find((t) => t.id === menue.id) : menue.art === 'karte' ? karten.find((k) => k.id === menue.id) : alleIdeen().find((i) => i.id === menue.id);
+  const x = menue.art === 'todo' ? todos.find((t) => t.id === menue.id) : menue.art === 'karte' ? karten.find((k) => k.id === menue.id) : menue.art === 'termin' ? termine.find((t) => t.id === menue.id) : alleIdeen().find((i) => i.id === menue.id);
   if (!x) { menue = null; return ''; }
   const titel = menue.art === 'karte' ? 'Für ' + x.fuer : menue.art === 'idee' ? x.idee + ' für ' + x.karte.fuer : x.titel;
   return `<div class="decke"><button class="deckeZu" data-a="menueZu" aria-label="Menü schließen"></button><div class="menue" role="dialog" aria-label="${esc(titel)}"><b>${esc(titel)}</b>${menue.art === 'idee' ? '<p class="mut">Beim Löschen verschwindet nur das To-do. Das Geschenk bleibt auf der Karte.</p>' : ''}
-    ${hinweis()}<button class="neben" data-a="schiebe:-1">Nach oben</button><button class="neben" data-a="schiebe:1">Nach unten</button>
-    <button class="neben rot" data-a="menueWeg"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5"/></svg>${sicher === menue.id ? 'Wirklich löschen? Noch einmal tippen' : 'Löschen'}</button></div></div>`;
+    ${hinweis()}<button class="neben rot" data-a="menueWeg"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5"/></svg>${sicher === menue.id ? 'Wirklich löschen? Noch einmal tippen' : 'Löschen'}</button></div></div>`;
 }
 const druckEnde = () => { clearTimeout(druck && druck.uhr); druck = null; };
 document.addEventListener('pointerdown', (e) => {

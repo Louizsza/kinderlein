@@ -21,16 +21,17 @@ const wechsle = (liste, id) => liste.includes(id) ? liste.filter((x) => x !== id
 // ---------- Frist und Reminder ----------
 const ausFrist = (x) => {
   const d = x.frist ? new Date(x.frist) : null, r = x.reminder_am ? new Date(x.reminder_am) : null;
-  return { datum: d ? iso(d) : '', zeit: d ? uhr(d) : '18:00', reminder: r ? 'datum' : x.reminder_minuten === null || x.reminder_minuten === undefined ? '' : String(x.reminder_minuten), rtag: r ? iso(r) : '', rzeit: r ? uhr(r) : '09:00' };
+  return { mitFrist: !!d, datum: d ? iso(d) : '', zeit: d ? uhr(d) : '18:00', reminder: r ? 'datum' : x.reminder_minuten === null || x.reminder_minuten === undefined ? '' : String(x.reminder_minuten), rtag: r ? iso(r) : '', rzeit: r ? uhr(r) : '09:00' };
 };
-const fristFelder = (f, vor = '') => `<div class="zwei"><label>Frist<input name="${vor}datum" type="date" value="${esc(f.datum)}"></label><label>Uhrzeit<input name="${vor}zeit" type="time" value="${esc(f.zeit)}"></label></div>
-  <label>Reminder${auswahl(vor + 'reminder', REMINDER, f.reminder, 'data-zeichne')}</label>
+const fristFelder = (f, vor = '') => `<div class="feld"><b>Frist</b><div class="wahl" role="group" aria-label="Frist"><button type="button" data-a="fristArt:${vor}:" aria-pressed="${!f.mitFrist}">Ohne Frist</button><button type="button" data-a="fristArt:${vor}:1" aria-pressed="${f.mitFrist}">Mit Frist</button></div></div>
+  ${f.mitFrist ? `<div class="zwei"><label>Fällig am<input name="${vor}datum" type="date" value="${esc(f.datum)}"></label><label>Uhrzeit<input name="${vor}zeit" type="time" value="${esc(f.zeit)}"></label></div>` : ''}
+  <label>Reminder${auswahl(vor + 'reminder', f.mitFrist ? REMINDER : REMINDER.filter(([w]) => !w || w === 'datum'), f.reminder, 'data-zeichne')}</label>
   ${f.reminder === 'datum' ? `<div class="zwei"><label>Erinnern am<input name="${vor}rtag" type="date" value="${esc(f.rtag)}"></label><label>um<input name="${vor}rzeit" type="time" value="${esc(f.rzeit)}"></label></div>` : ''}`;
 function fristWerte(f) {
   const zeitpunkt = (d, z, sonst) => new Date(d + 'T' + (z || sonst)).toISOString();
   if (f.reminder === 'datum' && !f.rtag) throw new Error('Bitte wähle aus, an welchem Tag erinnert werden soll.');
-  if (f.reminder && f.reminder !== 'datum' && !f.datum) throw new Error('Für diesen Reminder braucht es eine Frist.');
-  return { frist: f.datum ? zeitpunkt(f.datum, f.zeit, '18:00') : null, reminder_minuten: f.reminder && f.reminder !== 'datum' ? Number(f.reminder) : null, reminder_am: f.reminder === 'datum' ? zeitpunkt(f.rtag, f.rzeit, '09:00') : null };
+  if (f.mitFrist && !f.datum) throw new Error('Bitte wähle aus, wann die Aufgabe fällig ist, oder tippe auf „Ohne Frist“.');
+  return { frist: f.mitFrist ? zeitpunkt(f.datum, f.zeit, '18:00') : null, reminder_minuten: f.mitFrist && f.reminder && f.reminder !== 'datum' ? Number(f.reminder) : null, reminder_am: f.reminder === 'datum' ? zeitpunkt(f.rtag, f.rzeit, '09:00') : null };
 }
 function reminderZeit(x) {
   if (x.reminder_am) return new Date(x.reminder_am);
@@ -41,7 +42,7 @@ function reminderZeit(x) {
 }
 
 // ---------- Offenes Formular. Ungespeichertes bleibt auf diesem Gerät als Entwurf erhalten. ----------
-const ENTWUERFE = 'kinderlein-entwuerfe-2';
+const ENTWUERFE = 'kinderlein-entwuerfe-3';
 let entwuerfe = {}, form = null;
 try { entwuerfe = JSON.parse(localStorage.getItem(ENTWUERFE)) || {}; } catch { /* leer */ }
 const entwuerfeSichern = () => { try { localStorage.setItem(ENTWUERFE, JSON.stringify(entwuerfe)); } catch { /* egal */ } };
@@ -72,3 +73,11 @@ function setze(name, wert) {
   const w = name.split('.'), letzter = w.pop(), o = w.reduce((x, k) => x && x[k], form);
   if (o && letzter in o) o[letzter] = wert;
 }
+const FORM_TUN = {
+  fristArt: (vor, mit) => {
+    const f = vor.split('.').filter(Boolean).reduce((x, k) => x[k], form);
+    f.mitFrist = !!mit;
+    if (mit) f.datum = f.datum || iso(heute()); else if (f.reminder !== 'datum') f.reminder = '';
+    formGeaendert();
+  }
+};

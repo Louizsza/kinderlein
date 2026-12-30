@@ -212,7 +212,7 @@ const TUN = {
   codeZeigen: () => { codeSichtbar = true; },
   kopieren: async (c) => { try { await navigator.clipboard.writeText(c); meldung = 'Kopiert.'; } catch { meldung = 'Kopieren ging nicht. Bitte schreib den Code ab.'; } },
   einladen: async () => { meldung = await teilen('Plan mit uns die Feiertage! Einladungscode: ' + stand.einladung, location.origin + location.pathname + '#einladung=' + stand.einladung); },
-  ...TERMIN_TUN, ...ABRECHNUNG_TUN, ...LISTEN_TUN, ...PUSH_TUN
+  ...FORM_TUN, ...TERMIN_TUN, ...ABRECHNUNG_TUN, ...LISTEN_TUN, ...PUSH_TUN
 };
 const SENDEN = {
   beitreten: async (w) => {
@@ -287,6 +287,12 @@ if (db) {
   addEventListener('online', nachsehen);
   setInterval(nachsehen, 20000);
 }
+// Verdeckt die Leiste des Handys ein Stück der App, wird die App um dieses Stück kürzer. Große Unterschiede sind die Tastatur.
+function hoeheAnpassen() {
+  const voll = document.documentElement.clientHeight, frei = Math.min(innerHeight, visualViewport.height * visualViewport.scale), fehlt = voll - frei;
+  document.body.style.height = fehlt >= 1 && fehlt <= 120 ? Math.floor(frei) + 'px' : '';
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', hoeheAnpassen); addEventListener('resize', hoeheAnpassen); hoeheAnpassen(); }
 zeichne();
 nachsehen().then(pushStart);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
