@@ -43,7 +43,7 @@ const PUSH_TUN = {
 function pushKarte() {
   if (!db || !pushStand) return '';
   const inhalt = !pushGeht() ? `<p>${iphone() && !installiert() ? 'Lege die App dafür zuerst auf den Home-Bildschirm und öffne sie dort.' : 'Dieser Browser unterstützt keine Mitteilungen.'}</p>`
-    : pushAn ? `<p>Auf diesem Gerät eingeschaltet: Reminder, neue Terminvorschläge und fest gewordene Termine.</p>${pushStand.fehler ? `<p class="akz klein">${esc(pushFehler(pushStand.fehler))}</p>` : ''}<button class="neben" data-a="pushTest">Testmitteilung schicken</button><button class="text" data-a="pushAus">Ausschalten</button>`
+    : pushAn ? `<p>Auf diesem Gerät eingeschaltet: Reminder, Terminvorschläge, geänderte Termine und Überfälliges.</p>${pushStand.fehler ? `<p class="akz klein">${esc(pushFehler(pushStand.fehler))}</p>` : ''}<button class="neben" data-a="pushTest">Testmitteilung schicken</button><button class="text" data-a="pushAus">Ausschalten</button>`
     : Notification.permission === 'denied' ? '<p>Du hast Mitteilungen für diese App gesperrt. Gib sie in den Handy-Einstellungen frei und öffne die App neu.</p>'
     : '<p>Damit dich Reminder und Terminvorschläge auch erreichen, wenn die App zu ist.</p><button class="haupt" data-a="pushEin">Mitteilungen einschalten</button>';
   return `<div class="karte"><h2>Mitteilungen</h2>${inhalt}</div>`;

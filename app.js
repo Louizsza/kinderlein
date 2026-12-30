@@ -32,7 +32,8 @@ let laeuft = false;        // gerade wird gespeichert
 let weg = 'beitreten';     // Beitrittsbildschirm: beitreten, starten, geraet, installieren
 const EINLADUNG = (location.hash.match(/einladung=([\w-]+)/) || [])[1] || '';
 const meinName = () => db ? (stand ? stand.name : '') : ich.name;
-let gewaehlt = imPlan(heute()) ? heute() : START;
+let gewaehlt = heute() >= START ? heute() : START;
+let dreiStart = heute();   // Die 3-Tage-Ansicht beginnt immer mit heute, blättern geht in Dreierschritten
 let installFrage = null;
 
 // ---------- Bausteine ----------
@@ -61,32 +62,33 @@ function zeitraum() {
   const a = ich.ansicht, m = montag(gewaehlt);
   if (a === 'monat') return MON[gewaehlt.getMonth()] + ' ' + gewaehlt.getFullYear();
   if (a === 'woche') return kurz(m) + ' – ' + kurz(plus(m, 6));
-  if (a === 'drei') return kurz(gewaehlt) + ' – ' + kurz(plus(gewaehlt, 2));
+  if (a === 'drei') return kurz(dreiStart) + ' – ' + kurz(plus(dreiStart, 2));
   return lang(gewaehlt);
 }
 function ziel(richtung) {
   if (ich.ansicht === 'monat') return tag(gewaehlt.getFullYear(), gewaehlt.getMonth() + richtung, 1);
-  return plus(gewaehlt, richtung * { tag: 1, drei: 3, woche: 7 }[ich.ansicht]);
+  return ich.ansicht === 'drei' ? plus(dreiStart, richtung * 3) : plus(gewaehlt, richtung * { tag: 1, woche: 7 }[ich.ansicht]);
 }
 function kalender() {
   const h = heute(), a = ich.ansicht;
   let inhalt = '';
   if (a === 'woche') {
     const m = montag(gewaehlt);
-    inhalt = '<div class="woche">' + [0, 1, 2, 3, 4, 5, 6].map((i) => { const d = plus(m, i); return `<div class="${imPlan(d) ? '' : 'aus'} ${gleich(d, h) ? 'heute' : ''}">${datumKnopf(d)}<div class="liste">${amTag(d).map((t) => terminKnopf(t)).join('') || (gleich(d, h) ? '<span class="mut">Heute</span>' : '')}</div></div>`; }).join('') + '</div>';
+    inhalt = '<div class="woche">' + [0, 1, 2, 3, 4, 5, 6].map((i) => { const d = plus(m, i); return `<div class="${gleich(d, h) ? 'heute' : ''}"><button class="flaeche" data-a="neuAm:${d.getTime()}:15" aria-label="Neuer Termin am ${lang(d)}">+</button>${datumKnopf(d)}<div class="liste">${amTag(d).map(terminKnopf).join('')}</div></div>`; }).join('') + '</div>';
   } else if (a === 'drei') {
-    inhalt = '<div class="spalten">' + [0, 1, 2].map((i) => { const d = plus(gewaehlt, i); return `<div class="${gleich(d, h) ? 'heute' : ''}">${datumKnopf(d)}${amTag(d).map((t) => terminKnopf(t, 'hoch')).join('') || '<p class="mut">Noch frei</p>'}</div>`; }).join('') + '</div>';
+    inhalt = dreiTage(dreiStart);
   } else if (a === 'tag') {
     inhalt = tagesraster(gewaehlt);
   } else {
     const eins = tag(gewaehlt.getFullYear(), gewaehlt.getMonth(), 1), s = montag(eins);
     const tage = tag(eins.getFullYear(), eins.getMonth() + 1, 0).getDate(), felder = Math.ceil(((eins.getDay() + 6) % 7 + tage) / 7) * 7;
     inhalt = '<div class="monat">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => `<span class="mut">${w}</span>`).join('') +
-      Array.from({ length: felder }, (_, i) => { const d = plus(s, i); return `<button data-a="waehle:${d.getTime()}" aria-label="${lang(d)}, ${amTag(d).length} Termine, Tagesansicht öffnen" class="${imPlan(d) ? 'plan' : ''} ${d.getMonth() !== eins.getMonth() ? 'aus' : ''} ${gleich(d, gewaehlt) ? 'gewaehlt' : ''}">${d.getDate()}<span class="punkte">${amTag(d).slice(0, 4).map((t) => `<i class="${t.art}"></i>`).join('')}</span></button>`; }).join('') + '</div>';
+      Array.from({ length: felder }, (_, i) => { const d = plus(s, i); return `<button data-a="markiere:${d.getTime()}" aria-pressed="${gleich(d, gewaehlt)}" aria-label="${lang(d)}, ${amTag(d).length} Termine" class="${imPlan(d) ? 'plan' : ''} ${d.getMonth() !== eins.getMonth() ? 'aus' : ''} ${gleich(d, gewaehlt) ? 'gewaehlt' : ''} ${gleich(d, h) ? 'heute' : ''}"><b>${d.getDate()}</b>${amTag(d).slice(0, 3).map((t) => `<i class="${t.art}"></i>`).join('')}</button>`; }).join('') + '</div>' +
+      `<h2>${lang(gewaehlt)}</h2><div class="liste">${amTag(gewaehlt).map(terminKnopf).join('')}</div><button class="neben" data-a="neuAm:${gewaehlt.getTime()}:15">+ Neuer Termin an diesem Tag</button>`;
   }
   return `${anfragen()}<div class="wahl" role="group" aria-label="Kalenderansicht">${Object.entries(ANSICHTEN).map(([k, n]) => `<button data-a="ansicht:${k}" aria-pressed="${a === k}">${n}</button>`).join('')}</div>
-    <div class="zeit"><button class="rund" data-a="weiter:-1" aria-label="Zurück" ${ziel(-1).getFullYear() < JAHR ? 'disabled' : ''}>‹</button><h2 aria-live="polite">${zeitraum()}</h2><button class="rund" data-a="weiter:1" aria-label="Weiter">›</button></div>
-    ${imPlan(gewaehlt) || (a === 'woche' && montag(gewaehlt) <= ENDE && plus(montag(gewaehlt), 6) >= START) ? '' : '<button class="neben" data-a="start">Zu den Feiertagen ab 18. Dezember</button>'}${inhalt}${db ? LEGENDE : ''}`;
+    <div class="zeit"><button class="rund" data-a="weiter:-1" aria-label="Zurück" ${ziel(-1).getFullYear() < JAHR ? 'disabled' : ''}>‹</button><h2 aria-live="polite">${zeitraum()}</h2><button class="rund" data-a="weiter:1" aria-label="Weiter">›</button>${db && a === 'drei' ? '<button class="rund plusKlein" data-a="neu" aria-label="Neuer Termin">+</button>' : ''}</div>
+    ${(() => { const [v, b] = a === 'woche' ? [montag(gewaehlt), plus(montag(gewaehlt), 6)] : a === 'drei' ? [dreiStart, plus(dreiStart, 2)] : [gewaehlt, gewaehlt]; return (v <= plus(ENDE, 7) && b >= START) || a === 'monat'; })() ? '' : '<button class="neben" data-a="start">Zu den Feiertagen ab 18. Dezember</button>'}${inhalt}${db ? LEGENDE : ''}`;
 }
 
 // ---------- Übrige Bereiche ----------
@@ -100,11 +102,11 @@ const INHALT = {
 const PLUS = { kalender: ['neu', 'Neuer Termin'], todos: ['neuTodo', 'Neues To-do'], geschenke: ['neuKarte', 'Neue Geschenkkarte'] };
 // Unterseiten: Titel und Inhalt. null heißt, der Eintrag ist nicht mehr da.
 const SEITEN = {
-  neu: () => ['Neuer Termin', neuSeite],
+  terminForm: (s) => { if (s.id) { const t = termine.find((x) => x.id === s.id); if (!t) return null; formAktuell(terminForm(t)); } return [s.id ? 'Termin bearbeiten' : 'Neuer Termin', terminFormSeite]; },
   termin: (s) => { const t = termine.find((x) => x.id === s.id); return t && [terminName(t), () => terminSeite(t)]; },
-  todo: (s) => (!s.id || todos.some((t) => t.id === s.id)) && [s.id ? 'To-do bearbeiten' : 'Neues To-do', todoSeite],
-  karteNeu: () => ['Neue Geschenkkarte', karteNeuSeite],
-  karte: (s) => { const k = karten.find((x) => x.id === s.id); return k && ['Für ' + k.fuer, () => karteSeite(k)]; },
+  todo: (s) => { if (s.id) { const t = todos.find((x) => x.id === s.id); if (!t) return null; formAktuell(todoForm(t)); } return [s.id ? 'To-do' : 'Neues To-do', todoSeite]; },
+  karte: (s) => { if (s.id) { const k = karten.find((x) => x.id === s.id); if (!k) return null; formAktuell(karteForm(k)); } return [s.id ? 'Für ' + form.fuer : 'Neue Geschenkkarte', karteSeite]; },
+  abrechnung: () => ['Geschenke abrechnen', abrechnungSeite],
   archiv: (s) => [String(s.jahr), () => archivSeite(s.jahr)]
 };
 
@@ -141,15 +143,28 @@ const gruppeKarte = () => !db ? `<div class="karte"><h2>Noch nicht verbunden</h2
   : `<div class="karte"><h2>Eure Gruppe</h2>${personen.map((p) => `<span class="person">${kreis(p)}${esc(p.name)}</span>`).join('')}<button class="haupt" data-a="einladen">Weitere Person einladen</button><p class="mut">Einladungscode: <span class="code">${esc(stand.einladung)}</span></p></div>
   <div class="karte"><h2>Weiteres Gerät</h2><p>Mit diesem Code meldest du dich auf einem neuen Handy als ${esc(stand.name)} an. Bewahre ihn auf und gib ihn niemandem, sonst sieht die Person deine geheimen Einträge.</p>${codeSichtbar ? `<p class="code">${esc(stand.geraetecode)}</p>` : '<button class="neben" data-a="codeZeigen">Gerätecode anzeigen</button>'}</div>`;
 let codeSichtbar = false;
+const ueberfaelligKarte = () => `<div class="karte"><h2>Überfällige To-dos</h2><label>Wie oft möchtest du per Mitteilung erinnert werden?${auswahl('ueberfaellig', [['6', 'Alle 6 Stunden'], ['24', 'Täglich'], ['48', 'Alle 2 Tage'], ['168', 'Wöchentlich'], ['-1', 'Nur einmal'], ['0', 'Gar nicht']], einstellung.ueberfaellig_stunden, 'data-w="frequenz:x"')}</label><p class="mut">Die Mitteilungen kommen zwischen 8 und 22 Uhr und nur, wenn sie auf dem Handy eingeschaltet sind.</p></div>`;
+async function sicherung() {
+  await auffrischen();
+  if (offline || updateFehlt) throw new Error('Das geht nur mit Verbindung zur Datenbank.');
+  const name = 'kinderlein-sicherung-' + iso(heute()) + '.json', inhalt = JSON.stringify({ app: 'Ihr Kinderlein, planet', erstellt: new Date().toISOString(), von: stand.name, personen, termine, todos, geschenkkarten: karten, zahlungen }, null, 2);
+  const datei = new File([inhalt], name, { type: 'application/json' });
+  if (iphone() && navigator.canShare && navigator.canShare({ files: [datei] })) { try { await navigator.share({ files: [datei] }); } catch (f) { if (f.name !== 'AbortError') throw new Error('Das Sichern ging nicht. Bitte versuch es noch einmal.'); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  meldung = 'Die Datei liegt in deinen Downloads.';
+}
 const profilSeite = () => `<form data-f="umbenennen">${nameFeld(meinName())}${hinweis()}<button class="neben">Namen speichern</button></form>
   <div class="gruppe"><h2>Dein Design</h2>${Object.entries(DESIGNS).map(([k, [n, t, a, b]]) => `<button class="design" data-a="design:${k}" aria-pressed="${ich.design === k}"><i style="background:${a};--p:${b}"></i><span><b>${n}</b><br><span class="mut">${t}</span></span></button>`).join('')}</div>
   ${pushKarte()}
+  ${db ? ueberfaelligKarte() : ''}
   ${gruppeKarte()}
+  ${db ? '<div class="karte"><h2>Sicherungskopie</h2><p>Eine Datei mit allem, was du in der App sehen kannst, auch aus früheren Jahren. Sie enthält auch Geheimes, bewahre sie also gut auf.</p><button class="neben" data-a="sicherung">Herunterladen</button></div>' : ''}
   ${installText() ? `<div class="karte"><h2>Als App aufs Handy</h2>${installText()}</div>` : ''}
   <p class="mut">Design und Kalenderansicht gelten nur für dich.</p>`;
 
 function zeichne(nachOben) {
   beruehrt = false;
+  if (zieht) return;
   const el = document.getElementById('app'), alt = el.querySelector('main'), scroll = alt && !nachOben ? alt.scrollTop : 0;
   const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : '';
   document.documentElement.dataset.theme = ich.design;
@@ -162,47 +177,43 @@ function zeichne(nachOben) {
   const wer = db ? personen.find((p) => p.id === stand.person_id) || { name: stand.name, farbe: 0 } : { name: ich.name, farbe: 0 };
   el.innerHTML = `<header>${unter ? '<button class="rund" data-a="zurueck" aria-label="Zurück">‹</button>' : stern(28)}<h1>${titel}</h1>
     <span class="mut">${JAHR}</span>${unter ? '' : `<button class="rund" data-a="profil" aria-label="Profil und Design">${kreis(wer)}</button>`}</header>
-    ${db && offline ? '<p class="offline" role="status">Keine Verbindung. Du siehst den letzten Stand.</p>' : ''}
+    ${updateFehlt ? '<p class="offline" role="status">In Supabase fehlt noch das neueste Datenbank-Update.</p>' : ''}${db && offline ? '<p class="offline" role="status">Keine Verbindung. Du siehst den letzten Stand.</p>' : ''}
     <main>${inhalt}</main>
-    ${db && !unter && PLUS[bereich] ? `<button class="plus" data-a="${PLUS[bereich][0]}" aria-label="${PLUS[bereich][1]}">+</button>` : ''}
-    <nav aria-label="Bereiche">${Object.entries(BEREICHE).map(([k, b]) => `<button data-a="bereich:${k}" ${!profil && bereich === k ? 'aria-current="page"' : ''}><span>${bild(k, 26)}</span>${b.name}</button>`).join('')}</nav>`;
+    ${db && !unter && PLUS[bereich] && !(bereich === 'kalender' && ich.ansicht === 'drei') ? `<button class="plus" data-a="${PLUS[bereich][0]}" aria-label="${PLUS[bereich][1]}">+</button>` : ''}
+    <nav aria-label="Bereiche">${Object.entries(BEREICHE).map(([k, b]) => `<button data-a="bereich:${k}" ${!profil && bereich === k ? 'aria-current="page"' : ''}><span>${bild(k, 26)}</span>${b.name}</button>`).join('')}</nav>${menueBild()}`;
+  if (menue) { const m = el.querySelector('.menue .neben'); if (m && !fokus) m.focus({ preventScroll: true }); }
   el.querySelector('main').scrollTop = scroll;
+  dreiAnpassen();
   if (fokus) { const f = [...el.querySelectorAll('[data-a]')].find((x) => x.dataset.a === fokus); if (f) f.focus({ preventScroll: true }); }
 }
 
 // ---------- Tippen und Eingeben ----------
-const zurueck = () => { profil = false; seite = null; codeSichtbar = false; };
-const abstimmen = (zeilen) => hole(db.from('stimmen').upsert(zeilen.map(([option_id, antwort]) => ({ option_id, antwort, person_id: stand.person_id }))));
-const jetztFest = () => { const t = seite && termine.find((x) => x.id === seite.id); if (t && t.art === 'fest') meldung = 'Alle sind einverstanden. Der Termin steht jetzt fest.'; };
+const zurueck = () => { const s = seite; profil = false; codeSichtbar = false; menue = null; seite = s && s.art === 'terminForm' && s.id ? { art: 'termin', id: s.id } : s && s.von ? s.von : null; };
+const hauptseite = () => { zurueck(); seite = null; };
 async function teilen(text, url) {
   try { if (navigator.share) { await navigator.share({ title: 'Ihr Kinderlein, planet', text, url }); return ''; } await navigator.clipboard.writeText(url ? text + ' ' + url : text); return 'Kopiert.'; }
   catch (f) { return f.name === 'AbortError' ? '' : 'Kopieren ging nicht. Bitte markiere den Code von Hand.'; }
 }
 const TUN = {
-  bereich: (k) => { bereich = k; zurueck(); },
+  bereich: (k) => { bereich = k; hauptseite(); },
   profil: async () => { profil = true; await pushPruefen(); },
   zurueck,
-  ansicht: (k) => { ich.ansicht = k; },
+  ansicht: (k) => { ich.ansicht = k; dreiStart = heute(); },
   design: (k) => { ich.design = k; },
-  weiter: (n) => { gewaehlt = ziel(Number(n)); },
+  weiter: (n) => { const z = ziel(Number(n)); if (ich.ansicht === 'drei') dreiStart = z; else gewaehlt = z; },
   waehle: (t) => { gewaehlt = new Date(Number(t)); ich.ansicht = 'tag'; },
-  start: () => { gewaehlt = START; },
+  markiere: (t) => { gewaehlt = new Date(Number(t)); },
+  start: () => { gewaehlt = START; dreiStart = START; },
+  sicherung,
+  frequenz: async (_, wert) => { await hole(db.from('einstellungen').upsert({ person_id: stand.person_id, ueberfaellig_stunden: Number(wert) })); await auffrischen(); meldung = 'Gespeichert.'; },
   hinweisWeg: () => { ich.hinweisWeg = true; },
   installieren: () => { if (installFrage) { installFrage.prompt(); installFrage = null; } },
   weg: (k) => { weg = k; },
   codeZeigen: () => { codeSichtbar = true; },
   kopieren: async (c) => { try { await navigator.clipboard.writeText(c); meldung = 'Kopiert.'; } catch { meldung = 'Kopieren ging nicht. Bitte schreib den Code ab.'; } },
   einladen: async () => { meldung = await teilen('Plan mit uns die Feiertage! Einladungscode: ' + stand.einladung, location.origin + location.pathname + '#einladung=' + stand.einladung); },
-  neu: () => { entwurf = { art: 'vorschlag', titel: '', von: '15:00', bis: '17:00', ...entwurf }; if (!entwurf.titel || !entwurf.datum) entwurf.datum = iso(gewaehlt); seite = { art: 'neu' }; },
-  art: (k) => { entwurf.art = k; entwurfSichern(); },
-  termin: (id) => { seite = { art: 'termin', id }; },
-  stimme: async (option, antwort) => { await abstimmen([[option, antwort]]); await auffrischen(); jetztFest(); },
-  alles: async (id) => { await abstimmen(termine.find((t) => t.id === id).optionen.map((o) => [o.id, 'ok'])); await auffrischen(); jetztFest(); },
-  festlegen: async (option) => { await hole(db.rpc('termin_festlegen', { p_option: option })); await auffrischen(); meldung = 'Steht jetzt fest im Kalender.'; },
-  loeschen: async (id) => { if (sicher !== id) { sicher = id; return; } await hole(db.from('termine').delete().eq('id', id)); seite = null; await auffrischen(); },
-  ...LISTEN_TUN, ...PUSH_TUN
+  ...TERMIN_TUN, ...ABRECHNUNG_TUN, ...LISTEN_TUN, ...PUSH_TUN
 };
-const zeitenPruefen = (v, b) => { if (v === b) throw new Error('Beginn und Ende dürfen nicht gleich sein.'); };
 const SENDEN = {
   beitreten: async (w) => {
     if (!db) { if (!w.name) throw new Error('Bitte gib einen Namen ein.'); ich.name = w.name; return; }
@@ -218,15 +229,7 @@ const SENDEN = {
     if (db) { await hole(db.from('personen').update({ name: w.name }).eq('id', stand.person_id)); await auffrischen(); } else ich.name = w.name;
     meldung = 'Gespeichert.';
   },
-  termin: async (w) => {
-    if (!w.titel) throw new Error('Bitte gib einen Titel ein.');
-    zeitenPruefen(w.von, w.bis);
-    await hole(db.rpc('termin_anlegen', { p_art: entwurf.art, p_titel: w.titel, p_datum: w.datum, p_von: w.von, p_bis: w.bis }));
-    gewaehlt = ausIso(w.datum); entwurf = {}; entwurfSichern(); seite = null;
-    await auffrischen();
-  },
-  option: async (w) => { zeitenPruefen(w.von, w.bis); await hole(db.rpc('zeit_vorschlagen', { p_termin: seite.id, p_von: w.von, p_bis: w.bis })); await auffrischen(); },
-  ...LISTEN_SENDEN
+  ...TERMIN_SENDEN, ...LISTEN_SENDEN
 };
 async function tue(aufgabe, nachOben) {
   if (laeuft) return;
@@ -241,16 +244,15 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a]');
   if (!b) return;
   const [was, ...wert] = b.dataset.a.split(':');
-  if (!['loeschen', 'todoWeg', 'ideeWeg', 'karteWeg'].includes(was)) sicher = '';
-  const x = await tue(() => TUN[was](...wert), ['bereich', 'profil', 'zurueck', 'ansicht', 'waehle', 'neu', 'termin', 'weg', 'filter', 'neuTodo', 'todo', 'neuKarte', 'karte', 'archiv'].includes(was));
+  if (!['loeschen', 'todoWeg', 'karteWeg', 'menueWeg', 'beglichen'].includes(was)) sicher = '';
+  const x = await tue(() => TUN[was](...wert), ['bereich', 'profil', 'zurueck', 'ansicht', 'waehle', 'neu', 'neuAm', 'termin', 'terminForm', 'weg', 'filter', 'neuTodo', 'todo', 'neuKarte', 'karte', 'idee', 'abrechnung', 'archiv'].includes(was));
   if (x) zeichne(x.nachOben);
 });
-document.addEventListener('input', (e) => {
-  if (e.target.form && e.target.form.dataset.f === 'termin') { entwurf[e.target.name] = e.target.value; entwurfSichern(); }
-  if (form && e.target.form && e.target.form.dataset.f === form.art) { form[e.target.name] = e.target.value; formGeaendert(); }
-});
+const imFormular = (e) => form && e.target.form && e.target.form.dataset.f === form.art && e.target.name;
+document.addEventListener('input', (e) => { if (imFormular(e)) { setze(e.target.name, e.target.value); formGeaendert(); knopfStand(); } });
 document.addEventListener('change', async (e) => {
   const w = e.target.dataset.w;
+  if (imFormular(e) && 'zeichne' in e.target.dataset) { setze(e.target.name, e.target.value); formGeaendert(); setTimeout(zeichne, 0); }
   if (!w) return;
   const [was, id] = w.split(':'), wert = e.target.value, x = await tue(() => TUN[was](id, wert));
   if (x) zeichne();
@@ -258,7 +260,7 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const art = e.target.dataset.f, werte = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, v.trim()]));
-  const x = await tue(() => SENDEN[art](werte), !['umbenennen', 'option', 'idee', 'kartePlan'].includes(art));
+  const x = await tue(() => SENDEN[art](werte), !['umbenennen', 'option', 'karte'].includes(art));
   if (!x) return;
   zeichne(x.nachOben);
   if (x.fehler) document.querySelectorAll(`form[data-f="${art}"] :is(input, select, textarea)`).forEach((i) => { if (i.name in werte) i.value = werte[i.name]; });
@@ -271,15 +273,17 @@ if (!DESIGNS[ich.design]) ich.design = 'fest';
 let beruehrt = false;     // auf der offenen Seite wurde schon etwas eingetippt
 document.addEventListener('input', () => { beruehrt = true; });
 async function nachsehen() {
-  if (!db || laeuft || document.hidden) return;
+  if (!db || laeuft || zieht || document.hidden) return;
   const neu = await auffrischen();
   const tippt = document.activeElement && document.activeElement.matches('input, select, textarea');
-  if (neu && !laeuft && !tippt && !(seite && ['neu', 'todo', 'karteNeu', 'karte'].includes(seite.art) && document.querySelector('main form') && beruehrt)) zeichne();
+  if (neu && !laeuft && !tippt && !zieht && !druck && !beruehrt) zeichne();
 }
 if (db) {
   kopieLaden();
   if (iphone() && !installiert()) weg = 'installieren';
-  document.addEventListener('visibilitychange', nachsehen);
+  // Nach längerer Pause wieder mit dem aktuellen Tag beginnen
+  let zuletzt = iso(heute());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && zuletzt !== iso(heute())) { zuletzt = iso(heute()); dreiStart = heute(); if (heute() >= START) gewaehlt = heute(); if (!seite && !profil) zeichne(); } nachsehen(); });
   addEventListener('online', nachsehen);
   setInterval(nachsehen, 20000);
 }

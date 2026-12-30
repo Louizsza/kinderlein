@@ -9,13 +9,15 @@ const db = ADRESSE && SCHLUESSEL && !FALSCHER_SCHLUESSEL ? supabase.createClient
 
 const KOPIE = 'kinderlein-daten';
 let stand = null;         // wer ich bin, samt Codes
-let personen = [], termine = [], todos = [], karten = [];
+let personen = [], termine = [], todos = [], karten = [], zahlungen = [];
+let sortierung = {}, einstellung = { ueberfaellig_stunden: 24 };
+let updateFehlt = false;  // Das letzte Datenbank-Update wurde in Supabase noch nicht ausgeführt
 let offline = false;
 
 function kopieLaden() {
-  try { const k = JSON.parse(localStorage.getItem(KOPIE)); if (k) ({ stand, personen, termine, todos = [], karten = [] } = k); } catch { /* keine Kopie */ }
+  try { const k = JSON.parse(localStorage.getItem(KOPIE)); if (k) if (k.fassung === 2) ({ stand, personen, termine, todos, karten, zahlungen, sortierung, einstellung } = k); else ({ stand, personen } = k); } catch { /* keine Kopie */ }
 }
-function kopieSichern() { try { localStorage.setItem(KOPIE, JSON.stringify({ stand, personen, termine, todos, karten })); } catch { /* voll oder gesperrt */ } }
+function kopieSichern() { try { localStorage.setItem(KOPIE, JSON.stringify({ fassung: 2, stand, personen, termine, todos, karten, zahlungen, sortierung, einstellung })); } catch { /* voll oder gesperrt */ } }
 
 function klartext(error, status) {
   const m = (error && error.message) || '';
@@ -27,7 +29,7 @@ function klartext(error, status) {
 }
 async function hole(anfrage) {
   const { data, error, status } = await anfrage;
-  if (error) { const f = new Error(klartext(error, status)); f.netz = !status || status === 540; throw f; }
+  if (error) { const f = new Error(klartext(error, status)); f.netz = !status || status === 540; f.code = error.code; throw f; }
   return data;
 }
 async function anmelden() {
@@ -37,24 +39,26 @@ async function anmelden() {
   if (error) throw new Error(error.code === 'anonymous_provider_disabled' ? 'In Supabase fehlt noch die Einstellung „Allow anonymous sign-ins“.'
     : error.status === 429 ? 'Zu viele Versuche. Bitte warte eine Stunde.' : klartext(error, error.status));
 }
-const TERMIN_FELDER = 'id,art,titel,datum,von,bis,person_id,private_titel(titel),optionen(id,von,bis,person_id,stimmen(person_id,antwort))';
+const TERMIN_FELDER = 'id,art,titel,ort,anmerkung,betrifft,datum,von,bis,person_id,private_titel(titel,ort,anmerkung),optionen(id,von,bis,person_id,stimmen(person_id,antwort))';
 
 // Lädt alles neu. Gibt true zurück, wenn sich etwas geändert hat.
 async function auffrischen() {
-  const alles = () => JSON.stringify([stand, personen, termine, todos, karten, offline]), vorher = alles();
+  const alles = () => JSON.stringify([stand, personen, termine, todos, karten, zahlungen, sortierung, einstellung, offline, updateFehlt]), vorher = alles();
   try {
     const { data } = await db.auth.getSession();
-    if (!data.session) { stand = null; personen = []; termine = []; todos = []; karten = []; }
+    if (!data.session) { stand = null; personen = []; termine = []; todos = []; karten = []; zahlungen = []; sortierung = {}; }
     else {
-      const [s, p, t, td, kt] = await Promise.all([hole(db.rpc('mein_stand')), hole(db.from('personen').select('id,name,farbe').order('farbe')), hole(db.from('termine').select(TERMIN_FELDER).order('datum').order('von').order('id')),
-        hole(db.from('todos').select('*').order('erstellt').order('id')), hole(db.from('geschenkkarten').select('*,geschenkideen(*)').order('erstellt').order('id'))]);
-      stand = s; personen = p; todos = td;
+      const [s, p, t, td, kt, z, so, ein] = await Promise.all([hole(db.rpc('mein_stand')), hole(db.from('personen').select('id,name,farbe').order('farbe')), hole(db.from('termine').select(TERMIN_FELDER).order('datum').order('von').order('id')),
+        hole(db.from('todos').select('*').order('erstellt').order('id')), hole(db.from('geschenkkarten').select('*,geschenkideen(*)').order('erstellt').order('id')),
+        hole(db.from('zahlungen').select('*').order('erstellt').order('id')), hole(db.from('sortierung').select('liste,ids')), hole(db.from('einstellungen').select('ueberfaellig_stunden'))]);
+      stand = s; personen = p; todos = td; zahlungen = z;
+      sortierung = Object.fromEntries(so.map((x) => [x.liste, x.ids])); einstellung = ein[0] || { ueberfaellig_stunden: 24 };
       karten = kt.map((k) => ({ ...k, geschenkideen: k.geschenkideen.sort((a, b) => a.erstellt.localeCompare(b.erstellt) || a.id.localeCompare(b.id)) }));
-      termine = t.map((x) => ({ ...x, von: x.von.slice(0, 5), bis: x.bis.slice(0, 5), titel: x.titel || (x.private_titel && x.private_titel.titel) || '',
+      termine = t.map((x) => ({ ...x, von: x.von.slice(0, 5), bis: x.bis.slice(0, 5), ...['titel', 'ort', 'anmerkung'].reduce((o, k) => ({ ...o, [k]: x[k] || (x.private_titel && x.private_titel[k]) || '' }), {}),
         optionen: x.optionen.map((o) => ({ ...o, von: o.von.slice(0, 5), bis: o.bis.slice(0, 5) })).sort((a, b) => a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis)) }));
     }
-    offline = false;
+    offline = false; updateFehlt = false;
     kopieSichern();
-  } catch (f) { offline = true; if (!f.netz && navigator.onLine) console.warn(f.message); }
+  } catch (f) { updateFehlt = ['42703', '42P01', 'PGRST204', 'PGRST205', 'PGRST200'].includes(f.code); offline = !updateFehlt; if (!f.netz && navigator.onLine) console.warn(f.message); }
   return vorher !== alles();
 }
